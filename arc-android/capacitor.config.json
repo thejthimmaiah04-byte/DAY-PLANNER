@@ -1,0 +1,7 @@
+{
+  "appId": "com.liana.arcweb",
+  "appName": "ARC",
+  "webDir": "www",
+  "android": { "backgroundColor": "#0F1113" },
+  "plugins": { "LocalNotifications": { "smallIcon": "ic_stat_icon", "iconColor": "#5BC0BE" } }
+}

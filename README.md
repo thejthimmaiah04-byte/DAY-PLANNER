@@ -1,3 +1,24 @@
+# ARC: day planner
+
+| Folder | What it is |
+|---|---|
+| `web/` | The app (plain HTML, CSS and JavaScript, no build step). `web/js/` holds one file per area. |
+| `web/apps-script.gs` | Google Apps Script backend: backup, PLANNER sheet sync, Google Tasks, news. |
+| `arc-android/` | Android wrapper around `web/`. Produces `ARC-web.apk`. |
+| `tests/`, `tools/` | Automated checks and version stamping. |
+| `app/` | **Retired.** The older Kotlin app (`ARC.apk`). Kept for reference, no longer developed. |
+
+After changing anything in `web/`:
+
+```
+node tools/release.js
+node --test tests/run.test.js
+```
+
+The rest of this file describes the retired Kotlin app.
+
+---
+
 # ARC — Offline Day Planner
 
 A fully-offline Android day planner built with Kotlin + Jetpack Compose.

@@ -1,0 +1,18 @@
+{
+  "name": "arc-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android wrapper for the ARC web app (Capacitor)",
+  "scripts": {
+    "sync": "node sync-web.js && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor-community/speech-recognition": "^6.0.0",
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/cli": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/filesystem": "^6.0.4",
+    "@capacitor/local-notifications": "^6.1.0",
+    "@capacitor/share": "^6.0.4"
+  }
+}
