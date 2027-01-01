@@ -164,4 +164,20 @@ test('Android: a change is kept even when the web view forgets it', () => {
   L = start(disk(L), store); assert.equal(L.getItem('tasks'), 'newest'); assert.equal(file.get('tasks'), 'newest');
   L.clear(); L = start({ tasks: 'ghost' }, store); assert.equal(L.getItem('tasks'), null);
 });
+test('speech: uses the phone engine, never hangs, and falls back from an online voice', async () => {
+  const calls = [], store = {}; let act = () => 'done', vol = 5;
+  let voices = [{ name: 'en-us-x-a-local', lang: 'en-US' }, { name: 'en-in-x-b-network', lang: 'en-IN', online: true }, { name: 'en-in-x-c-local', lang: 'en-IN' }, { name: 'en-in-x-c-network', lang: 'en-IN', online: true }, { name: 'en-IN-language', lang: 'en-IN' }];
+  const c = vm.createContext({ setTimeout: (f, ms) => setTimeout(f, ms / 1000), clearTimeout, prefs: { rate: 0.95, voiceName: 'Microsoft Neerja' }, logErr(e) { throw e; }, Intl, addEventListener() {},
+    localStorage: { getItem: k => k in store ? store[k] : null, setItem: (k, v) => { store[k] = v; } } });
+  c.window = c;
+  c.ArcSpeech = { voices: () => JSON.stringify(voices), volume: () => vol, stop() {}, speak(id, text, voice) { calls.push(voice); const r = act(voice); if (r) setTimeout(() => { c.arcSpeechEvent(id, 'start'); c.arcSpeechEvent(id, r); }, 1); } };
+  vm.runInContext(read('js/speech.js') + ';this.S=Speech', c); const S = c.S;
+  assert.equal(await S.speak('hello'), 'done'); assert.equal(calls.pop(), 'en-in-x-c-local');      // a laptop voice name does not break the phone
+  assert.deepEqual([...S.options()].map(o => o.label), ['India · Voice 1 (needs internet)', 'India · Voice 2', 'United States · Voice 1']);
+  S.choose('en-in-x-b-network'); act = v => /network/.test(v) ? 'error' : 'done'; calls.length = 0;
+  assert.equal(await S.speak('hello'), 'done'); assert.deepEqual(calls, ['en-in-x-b-network', 'en-in-x-c-local']);
+  act = () => null; assert.equal(await S.speak('no answer'), 'failed');                            // engine silent: gives up by itself
+  const p = S.speak('long'); S.stop(); assert.equal(await p, 'stopped');
+  voices = []; act = () => 'error'; assert.equal(await S.speak('x'), 'failed'); vol = 0; assert.equal(S.muted(), true);
+});
 test('version stamp is current', () => { require('child_process').execFileSync(process.execPath, [path.join(root, 'tools/release.js'), '--check']); });

@@ -445,7 +445,8 @@ async function startBrief(mode) {
   if (briefRunning) return;
   if (mode !== 'morning' && mode !== 'evening') mode = new Date().getHours() >= 16 ? 'evening' : 'morning';
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
-  briefRunning = true; stopRequested = false;
+  briefRunning = true; const run = ++briefRun, over = () => run !== briefRun;
+  Speech.awake(true); briefNote('');
   try { localStorage.setItem('arc.briefDone.' + mode, todayStr()); } catch (e) { logErr(e); }
   briefEl.classList.add('open');
   renderPrefChips();
@@ -488,25 +489,25 @@ async function startBrief(mode) {
   }
 
   for (const sec of sections) {
-    if (stopRequested) break;
+    if (over()) return;
     skipRequested = false;
     briefSection.textContent = sec.name;
     briefText.textContent = '…';
     let text;
     try { text = await sec.get(); } catch { text = sec.fail; }
-    if (stopRequested) break;
+    if (over()) return;
     if (skipRequested || !text) continue;
     briefText.textContent = text;
-    await speakText(text);
+    await speakText(text, () => over() || skipRequested);
   }
-  const finished = !stopRequested;
+  if (over()) return;
   endBrief();
-  if (wrap && finished) offerRoll(wrap);
+  if (wrap) offerRoll(wrap);
 }
 
 function endBrief() {
-  stopRequested = true;
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  briefRun++;
+  Speech.stop(); Speech.awake(false);
   briefEl.classList.remove('open');
   briefRunning = false;
 }
@@ -519,42 +520,34 @@ function renderPrefChips() {
 }
 
 function populateVoicePanel() {
-  if (!('speechSynthesis' in window)) return;
-  const sel = document.getElementById('voiceSel');
-  // Indian English first, then neural quality, then the rest
-  const voices = englishVoices().sort((a, b) =>
-    (isIndian(b) - isIndian(a)) ||
-    (/natural|neural/i.test(b.name) - /natural|neural/i.test(a.name)));
-  const chosen = pickVoice();
-  sel.innerHTML = voices.map(v =>
-    `<option value="${esc(v.name)}" ${chosen && v.name === chosen.name ? 'selected' : ''}>${isIndian(v) ? '🇮🇳 ' : ''}${esc(v.name.replace(/Microsoft |Google /,'') )}${/natural|neural/i.test(v.name) ? ' ★' : ''}</option>`
-  ).join('');
+  Speech.refresh();
+  const sel = document.getElementById('voiceSel'), opts = Speech.options(), mine = Speech.chosen();
+  sel.innerHTML = opts.length
+    ? '<option value="">Automatic (Indian English if available)</option>' + opts.map(o => `<option value="${esc(o.value)}"${o.value === mine ? ' selected' : ''}>${esc(o.label)}</option>`).join('')
+    : '<option value="">No English voice found</option>';
+  sel.disabled = !opts.length;
   document.querySelectorAll('#voicePanel [data-rate]').forEach(b =>
     b.classList.toggle('on', Number(b.dataset.rate) === prefs.rate));
-  const hasIndian = voices.some(isIndian);
-  const hasNeural = voices.some(v => /natural|neural|premium|enhanced|google|online/i.test(v.name));
-  document.getElementById('voiceHint').textContent = hasIndian
-    ? (hasNeural ? '🇮🇳 marks Indian English voices, ★ the most natural ones.'
-                 : '🇮🇳 marks Indian English voices.')
-    : 'No Indian English voice is installed in this browser. Easiest fix: open this app in Microsoft Edge, which includes Neerja and Prabhat — natural Indian English voices — for free. Or install one in Windows Settings → Time & Language → Speech → Add voices → English (India).';
+  document.getElementById('voicePhone').hidden = !Speech.native;
+  document.getElementById('voiceHint').textContent = !Speech.able ? 'This browser cannot speak. Open ARC in Chrome or Edge.'
+    : !opts.length ? (Speech.native ? 'Your phone has no English voice ready. Open Phone voice settings, choose Speech Services by Google and install English (India).' : 'No English voice is ready in this browser yet.')
+    : Speech.hasIndian() ? (Speech.hasGood() ? '\u2605 marks the most natural voices.' : 'Choose a voice to hear the current sentence again in it.')
+    : Speech.native ? 'No Indian English voice is installed. Add English (India) in Phone voice settings.'
+    : 'No Indian English voice is installed in this browser. Microsoft Edge includes Neerja and Prabhat, natural Indian English voices, for free.';
 }
+const resay = () => { voiceChanged = true; Speech.stop(); };      // the brief repeats its current sentence
+document.getElementById('voicePhone').addEventListener('click', () => Speech.settings());
+document.addEventListener('visibilitychange', () => { if (!document.hidden && briefEl.classList.contains('open')) populateVoicePanel(); });
 
 document.getElementById('prefVoice').addEventListener('click', () => {
   document.getElementById('voicePanel').classList.toggle('open');
 });
 document.getElementById('voiceSel').addEventListener('change', e => {
-  prefs.voiceName = e.target.value; savePrefs();
-  if ('speechSynthesis' in window) {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance('This is how I will sound from now on.');
-    const v = pickVoice(); if (v) u.voice = v;
-    u.rate = prefs.rate;
-    speechSynthesis.speak(u);
-  }
+  Speech.choose(e.target.value); resay();
 });
 document.getElementById('voicePanel').addEventListener('click', e => {
   const b = e.target.closest('[data-rate]'); if (!b) return;
-  prefs.rate = Number(b.dataset.rate); savePrefs(); populateVoicePanel();
+  prefs.rate = Number(b.dataset.rate); savePrefs(); populateVoicePanel(); resay();
 });
 document.getElementById('prefWeather').addEventListener('click', () => {
   prefs.weather = !prefs.weather; savePrefs(); renderPrefChips();
@@ -567,6 +560,6 @@ document.getElementById('prefNews').addEventListener('click', () => {
 });
 document.getElementById('briefSkip').addEventListener('click', () => {
   skipRequested = true;
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  Speech.stop();
 });
-document.getElementById('briefEnd').addEventListener('click', endBrief);
+document.getElementById('briefEnd').addEventListener('click', () => endBrief());

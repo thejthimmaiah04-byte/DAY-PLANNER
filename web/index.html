@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
-<link rel="stylesheet" href="app.css?v=07fec9765d">
+<link rel="stylesheet" href="app.css?v=e654af5f57">
 </head>
 <body>
 <div id="phone">
@@ -151,7 +151,8 @@
     </div>
     <div id="voicePanel">
       <div class="field-label" style="margin-top:0">Voice</div>
-      <select id="voiceSel"></select>
+      <select id="voiceSel" aria-label="Voice"></select>
+      <button type="button" class="chip" id="voicePhone" hidden>Phone voice settings</button>
       <div class="field-label">Pace</div>
       <div class="chip-row">
         <button type="button" class="chip" data-rate="0.85">Calm</button>
@@ -165,6 +166,7 @@
     <div class="brief-orb"></div>
     <div id="briefSection">Preparing</div>
     <div id="briefText"></div>
+    <div id="briefNote" role="status"></div>
     <div class="brief-btns">
       <button type="button" class="brief-btn ghost" id="briefSkip">Skip section</button>
       <button type="button" class="brief-btn solid" id="briefEnd">End brief</button>
@@ -172,16 +174,17 @@
   </div>
 </div>
 
-<script src="js/keep.js?v=07fec9765d"></script>
-<script src="js/core.js?v=07fec9765d"></script>
-<script src="js/screens.js?v=07fec9765d"></script>
-<script src="js/editor-brief.js?v=07fec9765d"></script>
-<script src="js/voice.js?v=07fec9765d"></script>
-<script src="js/planner-sync.js?v=07fec9765d"></script>
-<script src="js/meeting-research.js?v=07fec9765d"></script>
-<script src="js/shell.js?v=07fec9765d"></script>
-<script src="js/report.js?v=07fec9765d"></script>
-<script src="js/alarms.js?v=07fec9765d"></script>
-<script src="js/startup.js?v=07fec9765d"></script>
+<script src="js/keep.js?v=e654af5f57"></script>
+<script src="js/core.js?v=e654af5f57"></script>
+<script src="js/screens.js?v=e654af5f57"></script>
+<script src="js/speech.js?v=e654af5f57"></script>
+<script src="js/editor-brief.js?v=e654af5f57"></script>
+<script src="js/voice.js?v=e654af5f57"></script>
+<script src="js/planner-sync.js?v=e654af5f57"></script>
+<script src="js/meeting-research.js?v=e654af5f57"></script>
+<script src="js/shell.js?v=e654af5f57"></script>
+<script src="js/report.js?v=e654af5f57"></script>
+<script src="js/alarms.js?v=e654af5f57"></script>
+<script src="js/startup.js?v=e654af5f57"></script>
 </body>
 </html>

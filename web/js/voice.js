@@ -241,18 +241,11 @@ async function gtFlush() {              // retry anything that couldn't reach Go
 /* ---- speech in / out ---- */
 const vc = { run: 0, active: false, items: [], dest: 'ask' };
 let vcRec = null;
-function say(text) {
-  return new Promise(async resolve => {
-    if (await cloudSay(text, () => !vc.active)) return resolve();
-    if (!('speechSynthesis' in window)) return resolve();
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    const v = pickVoice(); if (v) u.voice = v;
-    u.rate = prefs.rate || 0.95; u.pitch = 1;
-    const guard = setTimeout(resolve, 3000 + text.length * 90);
-    u.onend = u.onerror = () => { clearTimeout(guard); resolve(); };
-    speechSynthesis.speak(u);
-  });
+async function say(text) {
+  if (await cloudSay(text, () => !vc.active)) return;
+  const r = await Speech.speak(text);
+  if (vc.active && r === 'failed') showUndo('ARC could not speak. Check Voice in the daily brief.', null);
+  else if (vc.active && Speech.muted()) showUndo('Media volume is at zero, so you cannot hear ARC.', null);
 }
 /* Inside the Android app the web view has no speech recognition, so use the phone's own engine. */
 async function nativeListen(ms, onInterim) {
@@ -296,7 +289,7 @@ function listen(ms, onInterim) {
     try { r.start(); } catch (e) { finish({ error: String(e) }); }
   });
 }
-const vcAbort = () => { try { if (isNative() && window.Capacitor.Plugins.SpeechRecognition) window.Capacitor.Plugins.SpeechRecognition.stop(); } catch (e) { logErr(e); } try { if (vcRec) vcRec.abort(); } catch (e) { logErr(e); } try { speechSynthesis.cancel(); } catch (e) { logErr(e); } try { if (cloudAudio) cloudAudio.pause(); } catch (e) { logErr(e); } };
+const vcAbort = () => { try { if (isNative() && window.Capacitor.Plugins.SpeechRecognition) window.Capacitor.Plugins.SpeechRecognition.stop(); } catch (e) { logErr(e); } try { if (vcRec) vcRec.abort(); } catch (e) { logErr(e); } try { Speech.stop(); } catch (e) { logErr(e); } try { if (cloudAudio) cloudAudio.pause(); } catch (e) { logErr(e); } };
 
 /* ---- spoken wording ---- */
 const vcPick = a => a[Math.floor(Math.random() * a.length)];

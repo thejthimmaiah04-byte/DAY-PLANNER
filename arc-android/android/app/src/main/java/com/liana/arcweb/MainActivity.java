@@ -11,12 +11,15 @@ import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    private Speech speech;
     private WebView printView;                    // kept until the print screen has read it
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         getBridge().getWebView().addJavascriptInterface(new ArcStore(getFilesDir()), "ArcStore");
+        speech = new Speech(this, getBridge().getWebView());
+        getBridge().getWebView().addJavascriptInterface(speech, "ArcSpeech");
         getBridge().getWebView().addJavascriptInterface(new Printer(), "ArcPrint");
         // The page decides what Back does. It answers "exit" when the app should close.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -28,6 +31,12 @@ public class MainActivity extends BridgeActivity {
                     answer -> { if (!"\"ok\"".equals(answer)) finish(); });
             }
         });
+    }
+
+    @Override
+    public void onDestroy() {
+        if (speech != null) speech.close();
+        super.onDestroy();
     }
 
     /** Opens Android's print screen (which includes "Save as PDF") for a finished report. */

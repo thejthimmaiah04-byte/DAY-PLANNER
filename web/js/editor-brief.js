@@ -330,31 +330,7 @@ const savePrefs = () => { storeLocal('meridian.prefs', prefs); cloudMark('prefs'
 const briefEl = document.getElementById('brief');
 const briefSection = document.getElementById('briefSection');
 const briefText = document.getElementById('briefText');
-let briefRunning = false, skipRequested = false, stopRequested = false;
-
-function englishVoices() {
-  return speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith('en'));
-}
-const isIndian = v => v.lang.toLowerCase().replace('_','-').startsWith('en-in');
-function pickVoice() {
-  const voices = englishVoices();
-  if (prefs.voiceName) {
-    const saved = voices.find(v => v.name === prefs.voiceName);
-    if (saved) return saved;
-  }
-  return voices.find(v => isIndian(v) && /natural|neural/i.test(v.name)) // neural Indian English
-      || voices.find(v => isIndian(v))                                   // any Indian English
-      || voices.find(v => /natural/i.test(v.name))     // Edge neural voices
-      || voices.find(v => /neural|premium|enhanced/i.test(v.name))
-      || voices.find(v => /google/i.test(v.name))      // Chrome network voices
-      || voices.find(v => /online/i.test(v.name))
-      || voices.find(v => v.default) || voices[0] || null;
-}
-// warm the voice list (loads async in some browsers)
-if ('speechSynthesis' in window) {
-  speechSynthesis.getVoices();
-  speechSynthesis.onvoiceschanged = () => { if (typeof populateVoicePanel === 'function') populateVoicePanel(); };
-}
+let briefRunning = false, skipRequested = false, briefRun = 0;
 
 /* Group sentences into ~220-char phrases: fewer utterance boundaries
    means fewer audible stops and a smoother, more continuous read. */
@@ -388,31 +364,27 @@ async function cloudSay(text, aborted) {
     return true;
   } catch { cloudVoiceDead = true; return false; }
 }
-function speakText(text) {
-  return new Promise(resolve => {
-    if (!('speechSynthesis' in window)) {           // no TTS: give reading time
-      const ms = Math.min(14000, 2500 + text.split(/\s+/).length * 300);
-      const iv = setInterval(() => {
-        if (skipRequested || stopRequested) { clearInterval(iv); resolve(); }
-      }, 150);
-      setTimeout(() => { clearInterval(iv); resolve(); }, ms);
-      return;
+/* Reads one section aloud. If ARC cannot speak, the text stays long enough to read and a line says why. */
+let voiceChanged = false;
+const readingTime = (text, aborted) => new Promise(resolve => {
+  const end = Date.now() + Math.min(14000, 2500 + text.split(/\s+/).length * 300);
+  const iv = setInterval(() => { if (aborted() || voiceChanged || Date.now() > end) { clearInterval(iv); resolve(); } }, 150);
+});
+const briefNote = t => { document.getElementById('briefNote').textContent = t; };
+async function speakText(text, aborted) {
+  const chunks = phraseChunks(text);
+  for (let i = 0; i < chunks.length && !aborted(); i++) {
+    voiceChanged = false;
+    if (await cloudSay(chunks[i], () => aborted() || voiceChanged)) { if (voiceChanged) i--; continue; }
+    if (Speech.muted()) briefNote('Your phone\u2019s media volume is at zero. Press the volume-up button to hear ARC.'); else briefNote('');
+    const r = await Speech.speak(chunks[i]);
+    if (aborted()) return;
+    if (r === 'failed') {
+      briefNote(Speech.native ? 'ARC could not speak. Tap Voice, then Phone voice settings, and check that an English voice is installed.' : 'This browser could not speak. Try Chrome or Edge, and check that the tab is not muted.');
+      await readingTime(chunks[i], aborted);
     }
-    const chunks = phraseChunks(text);
-    let i = 0;
-    const next = async () => {
-      if (i >= chunks.length || skipRequested || stopRequested) return resolve();
-      const c = chunks[i++];
-      if (await cloudSay(c, () => skipRequested || stopRequested)) return next();
-      const u = new SpeechSynthesisUtterance(c);
-      const v = pickVoice();
-      if (v) u.voice = v;
-      u.rate = prefs.rate; u.pitch = 1;
-      u.onend = next; u.onerror = next;
-      speechSynthesis.speak(u);
-    };
-    next();
-  });
+    if (voiceChanged) i--;                          // say the same sentence again with the new voice
+  }
 }
 
 const fetchJSON = (url, ms = 6000) => {

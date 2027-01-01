@@ -1027,3 +1027,9 @@ details.ed-more { margin-top: 18px; } details.ed-more > summary { min-height: 44
 .rp-miss button { flex: none; min-height: 42px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--gold); color: var(--on-gold); font: inherit; font-weight: 600; cursor: pointer; }
 #slideBox .sl-top li { padding: .8em 0; } #slideBox .sl-top b { font-size: 1.25em; }
 #saveBtn { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 0 0 10px var(--surface1), 0 30px 0 10px var(--surface1); }
+
+/* ---- Voice ---- */
+#voicePhone { margin-top: 10px; min-height: 40px; }
+#voicePhone[hidden] { display: none; }
+#briefNote { margin-top: 14px; font-size: 13px; line-height: 1.5; color: var(--gold); }
+#briefNote:empty { display: none; }
