@@ -396,11 +396,11 @@ const noteAdd = (base, text) => { const el = document.getElementById('noteText')
 document.getElementById('noteQuick').addEventListener('click', e => { const b = e.target.closest('[data-q]'); if (b) noteAdd(document.getElementById('noteText').value.trim(), b.dataset.q); });
 document.getElementById('noteMicBtn').addEventListener('click', async () => {
   const btn = document.getElementById('noteMicBtn'), msg = document.getElementById('noteMsg'), base = document.getElementById('noteText').value.trim();
-  if (noteMic) { noteMic = 0; vcAbort(); btn.classList.remove('on'); msg.textContent = ''; return; }
-  const me = noteMic = Date.now(); btn.classList.add('on'); msg.textContent = 'Listening…';
-  const r = await listen(9000, t => { if (noteMic === me) noteAdd(base, t); });
-  if (noteMic !== me) return;                       // stopped, saved or moved on to another task
-  noteMic = 0; btn.classList.remove('on');
-  if (r.text) noteAdd(base, r.text);
-  msg.textContent = r.text ? '' : r.unsupported ? 'Voice is not available here. Type the note instead.' : r.error === 'not-allowed' ? 'Allow the microphone for ARC to speak notes.' : 'Nothing heard. Tap the microphone to try again.';
+  if (noteMic) { btn.classList.remove('on'); msg.textContent = ''; await Dictate.stop(); noteMic = 0; return; }
+  noteMic = 1; btn.classList.add('on'); msg.textContent = 'Starting the microphone\u2026';
+  Dictate.start({ text: '', plain: true,
+    onReady: () => { msg.textContent = 'Listening. Tap the microphone again when you finish.'; },
+    onText: t => { if (noteMic && t) noteAdd(base, t); },
+    onEnd: err => { noteMic = 0; btn.classList.remove('on'); msg.textContent = LS_ERR[err] || LS_ERR.failed; } });
 });
+document.getElementById('noteText').addEventListener('input', () => { if (noteMic) { noteMic = 0; vcAbort(); document.getElementById('noteMicBtn').classList.remove('on'); document.getElementById('noteMsg').textContent = ''; } });

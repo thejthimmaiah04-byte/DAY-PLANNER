@@ -29,12 +29,12 @@ function arcModal({ message, input = false, placeholder = '', buttons }) {
 /* ================= Undo ================= */
 const snackEl = document.getElementById('snack');
 let snackTimer = null, snackAction = null;
-function showUndo(msg, undoFn) {
+function showUndo(msg, undoFn, ms) {
   document.getElementById('snackMsg').textContent = msg;
   snackAction = undoFn;
   snackEl.classList.add('open');
   clearTimeout(snackTimer);
-  snackTimer = setTimeout(() => snackEl.classList.remove('open'), 5000);
+  snackTimer = setTimeout(() => snackEl.classList.remove('open'), ms || 5000);
 }
 document.getElementById('snackUndo').addEventListener('click', () => {
   if (snackAction) snackAction();

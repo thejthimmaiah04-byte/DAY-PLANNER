@@ -180,4 +180,37 @@ test('speech: uses the phone engine, never hangs, and falls back from an online 
   const p = S.speak('long'); S.stop(); assert.equal(await p, 'stopped');
   voices = []; act = () => 'error'; assert.equal(await S.speak('x'), 'failed'); vol = 0; assert.equal(S.muted(), true);
 });
+test('dictation goes on through pauses until Done, and keeps every word', async () => {
+  const sent = [], ends = [];
+  const mk = () => { const c = vm.createContext({ setTimeout: (f, ms) => setTimeout(f, ms / 100), clearTimeout, logErr(e) { throw e; }, navigator: { userAgent: 'x' }, Speech: { awake() {} },
+      Capacitor: { Plugins: { SpeechRecognition: { checkPermissions: async () => ({ speechRecognition: 'granted' }) } } },
+      ArcListen: { start(id) { c.id = id; }, stop() { sent.push('stop'); }, cancel() { sent.push('cancel'); } } });
+    c.window = c; vm.runInContext(read('js/listen.js') + ';this.D=Dictate', c); return c; };
+  const c = mk(); let text = ''; const ev = (w, d) => c.arcListenEvent(c.id, w, d || '');
+  const go = async o => { c.D.start(Object.assign({ onText: t => { text = t; }, onEnd: e => ends.push(e) }, o)); await new Promise(r => setTimeout(r, 5)); };
+  await go({}); ev('ready'); ev('partial', 'call the'); ev('partial', 'call the supplier'); ev('final', 'Call the supplier'); ev('again');
+  ev('again'); ev('again');                                              // long silence: still listening
+  assert.equal(c.D.active(), true);
+  ev('partial', 'tomorrow at 4'); ev('again');                           // the recogniser failed in mid-sentence: words are kept
+  assert.equal(text, 'Call the supplier tomorrow at 4');
+  ev('final', 'buy groceries today'); ev('again'); assert.equal(text, 'Call the supplier tomorrow at 4. Buy groceries today');
+  ev('partial', 'send the'); const p = c.D.stop(); ev('final', 'send the report to'); ev('again'); ev('finished');
+  assert.equal(await p, 'Call the supplier tomorrow at 4. Buy groceries today. Send the report to'); assert.equal(c.D.active(), false);
+  await go({}); ev('final', 'call Ravi tomorrow at 4:00 p.m.'); ev('again'); ev('final', 'send the report on Monday'); assert.equal(text, 'call Ravi tomorrow at 4:00 pm. Send the report on Monday'); await c.D.stop();
+  await go({ text: 'Send the report to' }); ev('final', 'call centre'); assert.equal(text, 'Send the report to call centre');
+  ev('partial', 'call centre number two'); assert.equal(text, 'Send the report to call centre number two');       // repeated words are not doubled
+  const q = c.D.stop(); assert.equal(await q, 'Send the report to call centre number two');                        // no answer from the phone: gives up waiting
+  await go({}); ev('partial', 'one long sentence about work'); ev('partial', 'then more'); assert.equal(text, 'one long sentence about work then more');
+  ev('error', 'network'); assert.deepEqual(ends, ['network']); assert.equal(text, 'one long sentence about work then more');
+});
+test('spoken sentences become tasks, and only clear commands are commands', () => {
+  const v = read('js/voice.js'), c = vm.createContext({});
+  vm.runInContext(fn(read('js/core.js') + '\n' + read('js/screens.js') + '\n' + read('js/shell.js') + '\nfunction toDateStr(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");\n}\n', 'toDateStr') +
+    ';function offsetDate(x,n){const d=new Date(x+"T00:00");d.setDate(d.getDate()+n);return toDateStr(d)};' + v.slice(0, v.indexOf('/* Optional smarter')) + v.slice(v.indexOf('/* ---- command routing'), v.indexOf('/* ---- Google Tasks')) + ';this.P=parseMany;this.C=parseCommand', c);
+  const now = new Date(2027, 0, 2), P = t => JSON.stringify(c.P(t, now).map(i => [i.title, i.due.slice(5), i.fixedTime || i.reminder || '', i.alarm ? 1 : 0]));
+  for (const t of ['Send the report by end of the day', 'Check the enclosure drawings', 'Read the contract today', 'Show the samples to the client tomorrow', 'Finish the report by Friday', 'Mark the boxes']) assert.equal(c.C(t).intent, 'add', t);
+  for (const [t, i] of [['Mark the supplier call done', 'complete'], ['I finished the report', 'complete'], ['tick off gym', 'complete'], ['Push everything to tomorrow', 'moveAll'], ['What is left today?', 'query'], ["What's next", 'query'], ['Start my evening brief', 'brief'], ['morning brief', 'brief'], ['cancel', 'cancel']]) assert.equal(c.C(t).intent, i, t);
+  assert.equal(P('Call the supplier tomorrow at 4 p.m. with an alarm. Buy groceries today'), '[["Call the supplier","01-03","16:00",1],["Buy groceries","01-02","",0]]');
+  assert.equal(P('Call Ravi. Tomorrow at 5. Next task order the glass by Friday remind me to pay rent on Monday'), '[["Call Ravi","01-03","17:00",0],["Order the glass","01-08","",0],["Pay rent","01-04","",0]]');
+});
 test('version stamp is current', () => { require('child_process').execFileSync(process.execPath, [path.join(root, 'tools/release.js'), '--check']); });

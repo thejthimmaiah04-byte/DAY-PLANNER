@@ -1,7 +1,7 @@
 /* ================= Voice assistant =================
    Tap the mic, talk. Phrases are understood on-device by a rule-based parser (instant, free,
    works offline once speech is transcribed). Chrome transcribes speech via Google's service,
-   so the microphone needs internet. Every action is read back before it is saved. */
+   so the microphone needs internet. It listens until Done, showing the tasks as it goes. */
 const VC_WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const VC_MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const VC_NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
@@ -56,7 +56,7 @@ function parseTaskUtterance(raw, now) {
     else it.estimate = Math.round(parseFloat(m[2]) * (/^h/i.test(m[3]) ? 60 : 1));
   });
   // alarm / reminder words
-  take(/\b(?:with (?:an? )?alarm|set (?:an? )?alarm(?: for)?|alarm|ring me|wake me(?: up)?)\b/i, () => { it.alarm = true; });
+  take(/\b(?:(?:and )?(?:with|put|keep) (?:an? |the )?alarm|set (?:an? )?alarm(?: for)?|alarm|ring me|wake me(?: up)?)\b/i, () => { it.alarm = true; });
   if (/\bremind me\b|\breminder\b/i.test(s)) it.wantsReminder = true;
 
   // date
@@ -67,7 +67,7 @@ function parseTaskUtterance(raw, now) {
   else if (take(/\b(?:today|tonight|this (?:morning|afternoon|evening))\b/i, () => setDue(today))) {}
   else if (take(/\bthis weekend\b/i, () => { const d = (6 - now.getDay() + 7) % 7; setDue(offsetDate(today, d)); })) {}
   else if (take(/\bin (\d+) (days?|weeks?)\b/i, m => setDue(offsetDate(today, Number(m[1]) * (/^w/i.test(m[2]) ? 7 : 1))))) {}
-  else if (take(new RegExp('\\b(?:on |next |this |coming )?(' + VC_WEEKDAYS.join('|') + ')\\b', 'i'), m => {
+  else if (take(new RegExp('\\b(?:on |by |before |due )?(?:next |this |coming )?(' + VC_WEEKDAYS.join('|') + ')\\b', 'i'), m => {
     const target = VC_WEEKDAYS.indexOf(m[1].toLowerCase());
     setDue(offsetDate(today, (target - now.getDay() + 7) % 7));
   })) {}
@@ -134,8 +134,8 @@ function parseTaskUtterance(raw, now) {
 }
 
 function vcSplit(text) {
-  const t = String(text || '').replace(/\s+/g, ' ').trim();
-  const parts = t.split(new RegExp('\\s*(?:\\band then\\b|\\bthen\\b|\\balso\\b|\\bafter that\\b|\\bplus\\b|\\band\\s+(?=(?:' + VC_VERBS + ')\\b)|;|\\.(?=\\s|$))\\s*', 'i')).filter(x => x && x.trim());
+  const t = String(text || '').replace(/\b([ap])\.\s?m\b\.?/gi, '$1m').replace(/\s+/g, ' ').trim();
+  const parts = t.split(new RegExp('\\s*(?:\\band then\\b|\\bthen\\b|\\balso\\b|\\bafter that\\b|\\bplus\\b|\\b(?:next|new|another|second|third) task(?: is)?\\b|(?<=\\w )(?=remind me to\\b)|\\band\\s+(?=(?:' + VC_VERBS + ')\\b)|;|\\.(?=\\s|$))\\s*', 'i')).filter(x => x && x.trim());
   const out = [];
   for (const p of parts) {
     const c = p.split(/\s*,\s*(?:and\s+)?/).filter(Boolean);
@@ -147,7 +147,14 @@ function vcSplit(text) {
 /* A whole utterance -> list of task drafts. A date said once applies to the rest of the list. */
 function parseMany(text, now) {
   now = now || new Date();
-  const items = vcSplit(text).map(p => parseTaskUtterance(p, now)).filter(x => x.title);
+  // a piece that is only a day or a time ("tomorrow at 5") belongs to its neighbour, not to a task of its own
+  const parts = [];
+  let lead = '';
+  for (const p of vcSplit(text)) {
+    if (parseTaskUtterance(p, now).title) { parts.push((lead + ' ' + p).trim()); lead = ''; }
+    else if (parts.length) parts[parts.length - 1] += ' ' + p; else lead += ' ' + p;
+  }
+  const items = parts.map(p => parseTaskUtterance(p, now)).filter(x => x.title);
   const carry = items.find(x => x.dueExplicit);
   const dest = items.find(x => x.dest);
   items.forEach(x => {
@@ -194,18 +201,18 @@ function parseCommand(raw) {
   let m;
   if (/^(undo|cancel|never ?mind|forget it|stop|discard)$/.test(l)) return { intent: 'cancel' };
   if (/^(no|nope|nothing|that'?s all|that is all|that'?s it|i'?m done|all done|no thanks|no thank you|thanks|thank you)$/.test(l)) return { intent: 'done' };
-  if (/\b(wrap up|wrap-up|end of (the )?day|evening brief|close (out )?(the |my )?day)\b/.test(l)) return { intent: 'brief', mode: 'evening' };
-  if (/\b(brief me|morning brief|daily brief|good morning|start (my )?brief)\b/.test(l)) return { intent: 'brief', mode: 'morning' };
+  if (/^(?:please |start |give me |read |play |begin |open |the |my )*(?:wrap[ -]?up(?: (?:the|my) day)?|evening (?:brief|wrap[ -]?up)|close (?:out )?(?:the |my )?day)$/.test(l)) return { intent: 'brief', mode: 'evening' };
+  if (/^(?:please |start |give me |read |play |begin |open |the |my )*(?:brief me|(?:morning |daily )?brief|good morning)$/.test(l)) return { intent: 'brief', mode: 'morning' };
   if ((m = l.match(/^(?:please )?(?:push|move|postpone|shift|reschedule)\s+(?:everything|all(?: my)?(?: (?:pending|unfinished|remaining|open|today'?s))?(?: tasks)?)\s+(?:to|until|till|for)\s+(.+)$/)))
     return { intent: 'moveAll', when: m[1] };
   if ((m = l.match(/^(?:please )?(?:move|push|postpone|reschedule|shift)\s+(.+?)\s+(?:to|until|till|for)\s+(.+)$/)))
     return { intent: 'move', query: m[1], when: m[2] };
-  if ((m = l.match(/^(?:please )?(?:mark|tick|check|cross)(?: off)?\s+(.+?)(?:\s+as)?(?:\s+(?:done|complete|completed|finished))?$/)) && !/^(?:it|that)$/.test(m[1]))
-    return { intent: 'complete', query: m[1] };
+  if ((m = l.match(/^(?:please )?(?:(?:mark|check)\s+(.+?)(?:\s+as)?\s+(?:done|complete|completed|finished)|(?:tick|cross|check)\s+off\s+(.+?)|(?:tick|cross)\s+(.+?)\s+off)$/)) && !/^(?:it|that)$/.test(m[1] || m[2] || m[3]))
+    return { intent: 'complete', query: m[1] || m[2] || m[3] };
   if ((m = l.match(/^(?:i(?:'ve| have)? )?(?:finished|completed|done with|just finished|done)\s+(.+)$/)))
     return { intent: 'complete', query: m[1] };
-  if ((m = l.match(/^(?:please )?(?:complete|finish)\s+(.+)$/))) return { intent: 'complete', query: m[1] };
-  if (/\b(what'?s|what is|what do i|how many|tell me|read|list|show)\b/.test(l) && /\b(next|left|remaining|pending|today|tomorrow|agenda|schedule|plan|on my)\b/.test(l))
+  // "finish the report" and "check the drawings" are things to do, so they become tasks
+  if (/^(?:please )?(?:what'?s|what is|what are|what do i|how many|tell me|(?:read|list|show)(?: me| out)*(?: my| what| the (?:tasks|agenda|schedule|plan)))\b/.test(l) && /\b(next|left|remaining|pending|today|tomorrow|agenda|schedule|plan|on my)\b/.test(l))
     return { intent: 'query', when: /\btomorrow\b/.test(l) ? 'tomorrow' : /\bnext\b/.test(l) ? 'next' : 'today' };
   return { intent: 'add' };
 }
@@ -239,57 +246,14 @@ async function gtFlush() {              // retry anything that couldn't reach Go
 }
 
 /* ---- speech in / out ---- */
-const vc = { run: 0, active: false, items: [], dest: 'ask' };
-let vcRec = null;
+const vc = { run: 0, active: false, busy: false };
 async function say(text) {
   if (await cloudSay(text, () => !vc.active)) return;
   const r = await Speech.speak(text);
   if (vc.active && r === 'failed') showUndo('ARC could not speak. Check Voice in the daily brief.', null);
   else if (vc.active && Speech.muted()) showUndo('Media volume is at zero, so you cannot hear ARC.', null);
 }
-/* Inside the Android app the web view has no speech recognition, so use the phone's own engine. */
-async function nativeListen(ms, onInterim) {
-  const SR = window.Capacitor.Plugins.SpeechRecognition;
-  try {
-    let p = await SR.checkPermissions(); if (p.speechRecognition !== 'granted') p = await SR.requestPermissions();
-    if (p.speechRecognition !== 'granted') return { error: 'not-allowed' };
-    return await new Promise(async resolve => {
-      let last = '', done = false, tm = null, subs = [];
-      const finish = async v => { if (done) return; done = true; clearTimeout(tm); subs.forEach(s => { try { s.remove(); } catch (e) { logErr(e); } }); try { await SR.stop(); } catch (e) { logErr(e); } resolve(v); };
-      const arm = n => { clearTimeout(tm); tm = setTimeout(() => finish({ text: last.trim() || null }), n); };
-      subs.push(await SR.addListener('partialResults', d => { const t = (d.matches && d.matches[0]) || ''; if (t) { last = t; if (onInterim) onInterim(t); arm(2500); } }));
-      subs.push(await SR.addListener('listeningState', d => { if (d.status === 'stopped') finish({ text: last.trim() || null }); }));
-      arm(ms);
-      try { await SR.start({ language: 'en-IN', maxResults: 1, partialResults: true, popup: false }); } catch (e) { finish({ error: String(e) }); }
-    });
-  } catch (e) { return { error: String(e) }; }
-}
-function listen(ms, onInterim) {
-  if (typeof isNative === 'function' && isNative() && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition) return nativeListen(ms, onInterim);
-  return new Promise(resolve => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return resolve({ unsupported: true });
-    const r = new SR();
-    r.lang = 'en-IN'; r.interimResults = true; r.maxAlternatives = 1; r.continuous = false;
-    let final = '', done = false, tm = null;
-    const finish = v => { if (done) return; done = true; clearTimeout(tm); try { r.abort(); } catch (e) { logErr(e); } if (vcRec === r) vcRec = null; resolve(v); };
-    const arm = n => { clearTimeout(tm); tm = setTimeout(() => finish({ text: final.trim() || null }), n); };
-    r.onresult = e => {
-      let interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const tr = e.results[i][0].transcript;
-        if (e.results[i].isFinal) final += tr + ' '; else interim += tr;
-      }
-      if (onInterim) onInterim((final + interim).trim());
-      arm(4000);
-    };
-    r.onerror = e => finish({ error: e.error, text: final.trim() || null });
-    r.onend = () => finish({ text: final.trim() || null });
-    vcRec = r; arm(ms);
-    try { r.start(); } catch (e) { finish({ error: String(e) }); }
-  });
-}
-const vcAbort = () => { try { if (isNative() && window.Capacitor.Plugins.SpeechRecognition) window.Capacitor.Plugins.SpeechRecognition.stop(); } catch (e) { logErr(e); } try { if (vcRec) vcRec.abort(); } catch (e) { logErr(e); } try { Speech.stop(); } catch (e) { logErr(e); } try { if (cloudAudio) cloudAudio.pause(); } catch (e) { logErr(e); } };
+const vcAbort = () => { Dictate.cancel(); Speech.stop(); try { if (cloudAudio) cloudAudio.pause(); } catch (e) { logErr(e); } };
 
 /* ---- spoken wording ---- */
 const vcPick = a => a[Math.floor(Math.random() * a.length)];
@@ -307,16 +271,6 @@ function vcSpeakItem(it) {                      // short, the way a person would
   if (it.priority === 'URGENT' || it.priority === 'HIGH') s += ', marked ' + pri(it.priority).label.toLowerCase();
   return s;
 }
-function vcReply(text) {                 // classify a short spoken answer
-  const l = String(text || '').toLowerCase().replace(/[.!?,]/g, '').trim();
-  if (!l) return 'none';
-  if (/\b(both|also google|google too|with google|and google|to google|google tasks)\b/.test(l) && !/\b(no|not|don'?t|without)\b/.test(l)) return 'both';
-  if (/^(no|nope|nah|not now|only here|just here|arc only|only arc|don'?t|no thanks|no google|without google|just arc)\b/.test(l)) return 'no';
-  if (/^(yes|yeah|yep|yup|sure|ok|okay|please|do it|go ahead|confirm|add it|correct|right|that'?s right|sounds good|perfect)\b/.test(l)) return 'yes';
-  if (/^(cancel|discard|stop|never ?mind|forget it|scrap that|delete that)\b/.test(l)) return 'cancel';
-  return 'other';
-}
-
 /* ---- building tasks ---- */
 function vcMakeTask(it) {
   const id = Date.now() + Math.random().toString(16).slice(2);
@@ -343,7 +297,7 @@ const vcStatus = document.getElementById('vcStatus');
 const vcText = document.getElementById('vcText');
 const vcItemsEl = document.getElementById('vcItems');
 const vcActions = document.getElementById('vcActions');
-const setVcStatus = (s, listening) => { vcStatus.textContent = s; vcEl.classList.toggle('listening', !!listening); };
+const setVcStatus = (s, listening) => { vcStatus.textContent = s; vcEl.classList.toggle('listening', !!listening); document.getElementById('vcOrb').setAttribute('aria-label', listening ? 'Pause listening' : 'Listen'); };
 
 function vcChips(it) {
   const c = [];
@@ -357,57 +311,104 @@ function vcChips(it) {
   if (it.estimate) c.push(it.estimate + ' min');
   return c.map(x => `<span class="vc-chip">${esc(x)}</span>`).join('');
 }
-function vcRender() {
-  vcItemsEl.innerHTML = vc.items.length
-    ? vc.items.map(it => `<div class="vc-item"><div class="vc-title">${esc(it.title)}</div><div class="vc-chips">${vcChips(it)}</div></div>`).join('')
-    : '';
-  const gt = gtReady();
-  if (!vc.items.length) { vcActions.innerHTML = ''; return; }
-  const ask = gt && vc.dest === 'ask';
-  vcActions.innerHTML = ask
-    ? `<button type="button" class="alarm-btn primary" data-vcadd="arc">Add to ARC</button>
-       <button type="button" class="alarm-btn primary" data-vcadd="both">Add + Google Tasks</button>
-       <button type="button" class="alarm-btn text" data-vcadd="cancel">Cancel</button>`
-    : `<button type="button" class="alarm-btn primary" data-vcadd="${gt && vc.dest === 'both' ? 'both' : 'arc'}">Add${gt && vc.dest === 'both' ? ' + Google Tasks' : ''}</button>
-       <button type="button" class="alarm-btn text" data-vcadd="cancel">Cancel</button>`;
+/* What the words mean so far: one command to ARC ("mark ... done"), or tasks to create. */
+function vcPlan(text) {
+  if (vcSplit(text).length === 1) {
+    const cmd = parseCommand(text);
+    if (cmd.intent === 'complete' || cmd.intent === 'move') {
+      cmd.matches = vcMatch(cmd.query, vcOpenPool());
+      if (cmd.intent === 'move') cmd.to = vcResolveWhen(cmd.when);
+      if (cmd.matches.length && (cmd.intent === 'complete' || cmd.to)) return { cmd };      // no such task: it is a new one
+      if (cmd.intent === 'complete') return { cmd };
+    } else if (cmd.intent === 'moveAll') { cmd.to = vcResolveWhen(cmd.when); if (cmd.to) return { cmd }; }
+    else if (cmd.intent !== 'add') return { cmd };
+  }
+  return { items: parseMany(text) };
 }
-
-function openVoice() {
+const vcCmdLabel = c => c.intent === 'complete' ? (c.matches.length ? 'Mark as done: ' + c.matches[0].t.title : 'No open task like \u201c' + c.query + '\u201d')
+  : c.intent === 'move' ? 'Move ' + c.matches[0].t.title + ' ' + vcDay(c.to) : c.intent === 'moveAll' ? 'Move everything open today ' + vcDay(c.to)
+  : c.intent === 'query' ? 'Tell me my tasks' : c.intent === 'brief' ? 'Start the ' + c.mode + ' brief' : 'Close without adding anything';
+/* Shows the tasks while the person is still talking, so mistakes are seen before Done. */
+function vcRender() {
+  const text = vcText.value.trim(), plan = text ? vcPlan(text) : { items: [] }, n = plan.items ? plan.items.length : 0;
+  document.querySelector('.vc-hint').hidden = !!text;
+  vcItemsEl.innerHTML = plan.cmd ? `<div class="vc-item"><div class="vc-title">${esc(vcCmdLabel(plan.cmd))}</div></div>`
+    : (n ? `<div class="vc-count">${n === 1 ? '1 task' : n + ' tasks'}</div>` : '') + plan.items.map(it => `<div class="vc-item"><div class="vc-title">${esc(it.title)}</div><div class="vc-chips">${vcChips(it)}</div></div>`).join('');
+  vcItemsEl.scrollTop = vcItemsEl.scrollHeight;
+  const ask = n && gtReady() && (prefs.gtDest || 'ask') === 'ask' && !plan.items.some(x => x.dest);
+  vcActions.innerHTML = `<button type="button" class="alarm-btn primary" data-vc="done"${text || Dictate.active() ? '' : ' disabled'}>Done${n ? ' \u00b7 add ' + (n === 1 ? '1 task' : n + ' tasks') : ''}</button>` +
+    (ask ? '<button type="button" class="alarm-btn text" data-vc="both">Add to Google Tasks too</button>' : '') +
+    (text ? '<button type="button" class="alarm-btn text" data-vc="clear">Clear and start again</button>' : '');
+}
+function vcListen() {
+  Speech.stop(); vc.active = true;
+  setVcStatus('Starting the microphone\u2026');
+  Dictate.start({ text: vcText.value,
+    onReady: () => setVcStatus('Listening. Take your time, then press Done.', true),
+    onText: t => { vcText.value = t; vcText.scrollTop = vcText.scrollHeight; vcRender(); },
+    onEnd: err => { setVcStatus((LS_ERR[err] || LS_ERR.failed) + (vcText.value.trim() && err !== 'unsupported' ? ' Your words are kept. Tap the microphone to go on.' : '')); vcRender(); } });
+  vcRender();
+}
+async function vcPause() {
+  if (!Dictate.active() || vc.busy) return;
+  const run = vc.run; setVcStatus('Paused. Tap the microphone to go on.');
+  await Dictate.stop();
+  if (run === vc.run && vcEl.classList.contains('open') && !Dictate.active()) vcRender();
+}
+function openVoice(text) {
   history.pushState({ modal: 'voice', layer: 2 }, '', location.href);
-  vc.items = []; vcText.value = ''; vcRender();
+  vc.run++; vc.busy = false; vcText.value = typeof text === 'string' ? text : '';
   vcEl.classList.add('open');
-  vcStart();
+  if (typeof text === 'string') { vc.active = true; setVcStatus('Paused. Tap the microphone to go on.'); vcRender(); } else vcListen();
 }
 function closeVoice(fromPop) {
-  vc.run++; vc.active = false; vcAbort();
+  const left = vcText.value.trim();
+  vc.run++; vc.active = false; vc.busy = false; vcAbort(); vcText.value = ''; vcText.blur();
   vcEl.classList.remove('open', 'listening');
+  if (left) showUndo('Closed without adding', () => openVoice(left), 10000);
   if (!fromPop && history.state && history.state.modal === 'voice') { window._synthBack = true; setTimeout(() => { window._synthBack = false; }, 700); history.back(); }
 }
 
-async function vcCommit(dest) {
-  const items = vc.items; if (!items.length) return 0;
-  const made = items.map(vcMakeTask);
-  if (dest === 'both' && gtReady()) made.forEach(t => { t.gtPending = true; });
+function vcCommit(items, dest) {
+  const made = items.map(vcMakeTask), ids = new Set(made.map(t => t.id)), both = dest === 'both' && gtReady(), n = made.length;
+  if (both) made.forEach(t => { t.gtPending = true; });
   tasks.push(...made); save(); render();
-  let failed = 0;
-  if (dest === 'both' && gtReady()) for (const t of made) { try { await gtPush(t); } catch { failed++; } }
-  vc.items = []; vcRender();
-  return failed;
+  showUndo((n === 1 ? 'Task' : n + ' tasks') + ' added' + (both ? ', sending to Google Tasks' : ''), both ? null : () => { tasks = tasks.filter(t => !ids.has(t.id)); save(); render(); }, 10000);
+  if (both) (async () => {
+    for (const t of made) { try { await gtPush(t); } catch { showUndo('Google Tasks could not be reached. ARC will try again later.', null); return; } }
+  })();
+  const line = n === 1 ? 'Added. ' + vcSpeakItem(items[0]) + '.' : 'Added ' + n + ' tasks.';
+  cloudSay(line, () => vcEl.classList.contains('open')).then(ok => { if (!ok && !vcEl.classList.contains('open')) Speech.speak(line); });
 }
 
-/* One utterance in, one reaction out. Resolves true to keep the conversation going. */
-async function vcHandle(text, opts) {
-  const run = vc.run, typed = opts && opts.typed;
-  const live = () => run === vc.run && vc.active;
-  const cmd = parseCommand(text);
-  const today = todayStr();
+/* Done: take the last words, then do what was said. */
+async function vcDone(both) {
+  if (vc.busy) return;
+  vc.busy = true; const run = vc.run;
+  try {
+    setVcStatus('Finishing\u2026');
+    await Dictate.stop();
+    if (run !== vc.run) return;
+    const text = vcText.value.trim();
+    if (!text) { setVcStatus('I did not hear anything. Tap the microphone to try again.'); vcRender(); return; }
+    const plan = vcPlan(text);
+    if (plan.cmd) { await vcHandle(plan.cmd, () => run === vc.run && vc.active); return; }
+    let items = plan.items;
+    if (prefs.cloudNLU) { setVcStatus('Thinking\u2026'); items = await cloudParse(text) || items; if (run !== vc.run) return; }
+    if (!items.length) { setVcStatus('I could not find a task in that. Correct the words, or tap the microphone to go on.'); vcRender(); return; }
+    const said = items.find(x => x.dest);
+    vcText.value = ''; closeVoice();
+    vcCommit(items, both ? 'both' : said ? said.dest : prefs.gtDest === 'both' ? 'both' : 'arc');
+  } catch (e) { logErr(e); setVcStatus('Something went wrong. Your words are kept. Press Done to try again.'); }
+  finally { if (run === vc.run) vc.busy = false; }
+}
 
-  if (cmd.intent === 'cancel' || cmd.intent === 'done') {
-    vc.items = []; vcRender();
-    if (cmd.intent === 'done') { await say('Alright.'); return false; }
-    await say(vcPick(['No problem.', 'Okay, dropped.'])); return true;
-  }
-  if (cmd.intent === 'brief') { closeVoice(); startBrief(cmd.mode); return false; }
+/* A command instead of a task. The answer is shown and spoken; the screen stays open for the next one. */
+async function vcHandle(cmd, live) {
+  const today = todayStr();
+  const answer = async line => { vcText.value = ''; vcRender(); setVcStatus(line); await say(line); };
+  if (cmd.intent === 'cancel' || cmd.intent === 'done') { vcText.value = ''; closeVoice(); return; }
+  if (cmd.intent === 'brief') { vcText.value = ''; closeVoice(); startBrief(cmd.mode); return; }
 
   if (cmd.intent === 'query') {
     let line;
@@ -421,124 +422,47 @@ async function vcHandle(text, opts) {
       line = !open.length ? 'You have nothing open ' + vcDay(day) + '.'
         : open.length + (open.length === 1 ? ' task' : ' tasks') + ' open ' + vcDay(day) + ': ' + open.slice(0, 5).map(t => t.title).join(', ') + (open.length > 5 ? ', and more' : '') + '.';
     }
-    setVcStatus(line); await say(line); return live();
+    return answer(line);
   }
 
   if (cmd.intent === 'moveAll') {
-    const to = vcResolveWhen(cmd.when);
-    if (!to) { await say('Move them to when? Try tomorrow, or a weekday.'); return live(); }
+    const to = cmd.to;
     const open = tasks.filter(t => !t.done && t.due === today);
-    if (!open.length) { await say('Nothing is open today.'); return live(); }
+    if (!open.length) return answer('Nothing is open today.');
     const prev = open.map(t => [t, t.due]);
     open.forEach(t => { t.due = to; t.updatedAt = Date.now(); if (t.gtaskId && gtReady()) gtCall('gtDue', { id: t.gtaskId, due: to }).catch(() => {}); });
     save(); render();
     showUndo(open.length + ' moved', () => { prev.forEach(([t, d]) => { t.due = d; }); save(); render(); });
     const line = 'Moved ' + open.length + (open.length === 1 ? ' task ' : ' tasks ') + vcDay(to) + '.';
-    setVcStatus(line); await say(line); return live();
+    return answer(line);
   }
 
   if (cmd.intent === 'complete' || cmd.intent === 'move') {
-    const matches = vcMatch(cmd.query, vcOpenPool());
-    if (!matches.length) { const l = 'I could not find a task like ' + cmd.query + '.'; setVcStatus(l); await say(l); return live(); }
+    const matches = cmd.matches;
+    if (!matches.length) return answer('I could not find a task like ' + cmd.query + '.');
     let pick = matches[0].t;
     if (matches.length > 1 && matches[0].score - matches[1].score < 0.15) {
       const a = matches[0].t, b = matches[1].t;
-      setVcStatus('Which one?'); await say('Did you mean ' + a.title + ', or ' + b.title + '?');
-      if (typed || !live()) return live();
-      const r = await listen(7000); if (!live()) return false;
-      const ans = (r.text || '').toLowerCase();
-      if (!ans) return false;
-      const sa = vcMatch(ans, [a]).length ? 1 : 0, sb = vcMatch(ans, [b]).length ? 1 : 0;
-      if (sa && !sb || /\b(first|former|one)\b/.test(ans) && !sb) pick = a;
-      else if (sb && !sa || /\b(second|latter|two)\b/.test(ans)) pick = b;
-      else { await say('Sorry, I did not get that.'); return live(); }
+      setVcStatus('Which one?');
+      const two = [a, b];
+      vcActions.innerHTML = two.map((t, i) => `<button type="button" class="alarm-btn ghost" data-vcpick="${i}">${esc(t.title)}</button>`).join('');
+      say('Did you mean ' + a.title + ', or ' + b.title + '?');
+      pick = two[await new Promise(res => vcActions.querySelectorAll('[data-vcpick]').forEach(x => x.addEventListener('click', () => res(Number(x.dataset.vcpick)))))];
+      if (!live()) return;
     }
     if (cmd.intent === 'complete') {
       if (!pick.done) { toggleTask(pick.id); if (pick.gtaskId && gtReady()) gtCall('gtDone', { id: pick.gtaskId }).catch(() => {}); }
       const left = tasks.filter(t => t.due === today && !t.done).length;
       const line = vcPick(['Nice. ', 'Done. ', 'Good. ']) + pick.title + ' is ticked off. ' + (left ? left + ' left today.' : 'That is everything for today.');
-      setVcStatus(line); await say(line); return live();
+      return answer(line);
     }
-    const to = vcResolveWhen(cmd.when);
-    if (!to) { await say('Move it to when? Try tomorrow, or a weekday.'); return live(); }
+    const to = cmd.to;
     const was = pick.due;
     pick.due = to; pick.updatedAt = Date.now(); save(); render();
     if (pick.gtaskId && gtReady()) gtCall('gtDue', { id: pick.gtaskId, due: to }).catch(() => {});
     showUndo('Moved "' + pick.title + '"', () => { pick.due = was; save(); render(); });
     const line = 'Moved ' + pick.title + ' ' + vcDay(to) + '.';
-    setVcStatus(line); await say(line); return live();
-  }
-
-  /* add */
-  let items = null;
-  if (prefs.cloudNLU) { setVcStatus('Thinking…'); items = await cloudParse(text); if (!live()) return false; }
-  if (!items) { items = parseMany(text); const dd = items.find(x => x.dest); }
-  if (!items.length) { setVcStatus('What is the task?'); await say('What is the task?'); return live(); }
-  vc.items = items;
-  const dest0 = items.find(x => x.dest);
-  vc.dest = !gtReady() ? 'arc' : dest0 ? dest0.dest : (prefs.gtDest || 'ask');
-  vcRender();
-  const gt = gtReady();
-  const readback = items.length === 1 ? vcPick(['Got it. ', 'Okay. ', 'Sure. ']) + vcSpeakItem(items[0])
-    : vcPick(['Got ', 'Okay, ']) + items.length + ' things. ' + items.map(vcSpeakItem).join('. Then ');
-  const q = gt && vc.dest === 'ask' ? 'Want ' + (items.length === 1 ? 'it' : 'them') + ' in Google Tasks too?'
-          : vcPick(['Shall I add ' + (items.length === 1 ? 'it' : 'them') + '?', 'Should I save ' + (items.length === 1 ? 'it' : 'them') + '?']);
-  setVcStatus('Check and confirm');
-  await say(readback + '. ' + q);
-  if (!live() || typed) return live();
-
-  for (let attempt = 0; attempt < 2 && live(); attempt++) {
-    setVcStatus('Listening for your answer…', true);
-    const r = await listen(7000);
-    if (!live()) return false;
-    if (!r.text) return false;                       // silence: leave the card for the buttons
-    const k = vcReply(r.text);
-    if (k === 'cancel') { vc.items = []; vcRender(); await say('Cancelled.'); return true; }
-    if (k === 'yes' || k === 'no' || k === 'both') {
-      const dest = vc.dest === 'both' || k === 'both' ? 'both' : (gt && vc.dest === 'ask' && k === 'yes') ? 'both' : 'arc';
-      const n = items.length, failed = await vcCommit(dest);
-      const line = vcPick(['Done.', 'Added.', 'All set.']) + (dest === 'both' && !failed ? ' It is in Google Tasks too.' : '') +
-        (failed ? ' I could not reach Google Tasks, so ' + (n === 1 ? 'it is' : 'they are') + ' saved here and I will try again later.' : '');
-      setVcStatus(line); await say(line + ' ' + vcPick(['Anything else?', 'What else?'])); return live();
-    }
-    // a correction such as "make it urgent" or "change it to tomorrow at 5"
-    const fix = parseTaskUtterance(r.text.replace(/^(?:change|make|set|move)\s+(?:it|that|them)?\s*(?:to|for)?\s*/i, 'x '), new Date());
-    if (items.length === 1 && (fix.dueExplicit || fix.fixedTime || fix.reminder || fix.priority !== 'MEDIUM' || fix.alarm)) {
-      const it = items[0];
-      if (fix.dueExplicit) it.due = fix.due;
-      if (fix.fixedTime) it.fixedTime = fix.fixedTime;
-      if (fix.reminder) it.reminder = fix.reminder;
-      if (fix.alarm) it.alarm = true;
-      if (fix.priority !== 'MEDIUM') it.priority = fix.priority;
-      vcRender(); await say(vcPick(['Changed. ', 'Okay, ']) + vcSpeakItem(it) + '. ' + q); continue;
-    }
-    vc.items = []; vcRender();
-    return vcHandle(r.text, opts);                   // treat as a brand new command
-  }
-  return false;
-}
-
-async function vcStart() {
-  const run = ++vc.run; vc.active = true;
-  vcAbort();
-  let first = true;
-  while (vc.run === run && vc.active) {
-    setVcStatus('Listening…', true);
-    const r = await listen(first ? 10000 : 7000, txt => { vcText.value = txt; });
-    if (vc.run !== run) return;
-    if (r.unsupported) { setVcStatus('This browser cannot hear you. Type it below, or open ARC in Chrome.'); return; }
-    if (r.error === 'not-allowed' || r.error === 'service-not-allowed') { setVcStatus('Microphone is blocked. Allow it in your browser site settings, or type below.'); return; }
-    if (r.error === 'network') { setVcStatus('Speech needs an internet connection. Type below instead.'); return; }
-    if (!r.text) {
-      if (first) { first = false; setVcStatus('I did not catch that. Tap the mic to try again.'); return; }
-      closeVoice(); return;                          // nothing more to add
-    }
-    first = false; vcText.value = r.text;
-    let more;
-    try { more = await vcHandle(r.text); } catch (e) { console.error('voice', e); setVcStatus('Something went wrong. Please try again.'); return; }
-    if (vc.run !== run) return;
-    if (!more) { if (!vc.items.length) closeVoice(); else setVcStatus('Tap a button to confirm'); return; }
-    if (!vc.items.length) vcText.value = '';
+    return answer(line);
   }
 }
 
@@ -550,23 +474,15 @@ async function vcStart() {
   fab.addEventListener('contextmenu', e => e.preventDefault());
 })();
 document.getElementById('vcClose').addEventListener('click', () => closeVoice());
-document.getElementById('vcOrb').addEventListener('click', () => { if (vcEl.classList.contains('open')) { vcAbort(); vc.items = []; vcRender(); vcText.value = ''; vcStart(); } });
-vcEl.addEventListener('click', e => { if (e.target === vcEl) closeVoice(); });
-vcText.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || e.shiftKey) return;
-  e.preventDefault();
-  const txt = vcText.value.trim(); if (!txt) return;
-  const run = ++vc.run; vc.active = true; vcAbort();
-  vcHandle(txt, { typed: true }).catch(err => console.error(err));
-});
-vcActions.addEventListener('click', async e => {
-  const b = e.target.closest('[data-vcadd]'); if (!b) return;
-  const k = b.dataset.vcadd;
-  vc.run++; vcAbort();
-  if (k === 'cancel') { vc.items = []; vcRender(); closeVoice(); return; }
-  const n = vc.items.length, failed = await vcCommit(k);
-  closeVoice();
-  showUndo(n + (n === 1 ? ' task' : ' tasks') + ' added' + (k === 'both' && !failed ? ' to Google Tasks too' : '') + (failed ? ' (Google Tasks unreachable, will retry)' : ''), null);
+document.getElementById('vcOrb').addEventListener('click', () => { if (vc.busy) return; if (Dictate.active()) vcPause(); else vcListen(); });
+vcText.addEventListener('focus', vcPause);                  // typing and listening at once would overwrite each other
+vcText.addEventListener('input', vcRender);
+vcText.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); vcText.blur(); vcDone(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) vcPause(); });
+vcActions.addEventListener('click', e => {
+  const b = e.target.closest('[data-vc]'); if (!b) return;
+  if (b.dataset.vc === 'clear') { if (vc.busy) return; Dictate.cancel(); vcText.value = ''; vcListen(); return; }
+  vcDone(b.dataset.vc === 'both');
 });
 document.getElementById('vcSettings').addEventListener('click', () => { closeVoice(); setTimeout(openGTSettings, 300); });
 

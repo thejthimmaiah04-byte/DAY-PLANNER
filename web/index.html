@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
-<link rel="stylesheet" href="app.css?v=e654af5f57">
+<link rel="stylesheet" href="app.css?v=2ec7e44cd2">
 </head>
 <body>
 <div id="phone">
@@ -86,7 +86,7 @@
       <button type="button" id="vcOrb" aria-label="Tap to talk again"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <div id="vcStatus">Listening…</div>
     </div>
-    <input type="text" id="vcText" placeholder="Or type it here and press Enter" autocomplete="off">
+    <textarea id="vcText" rows="3" placeholder="Your words appear here. You can also type." aria-label="What you said" autocomplete="off" enterkeyhint="done"></textarea>
     <p class="vc-hint">Try: "Call the supplier tomorrow at 4 pm with an alarm, and buy groceries today."<br>"Mark the supplier call done." · "Push everything to tomorrow." · "What is left today?"</p>
     <div id="vcItems"></div>
     <div id="vcActions"></div>
@@ -174,17 +174,18 @@
   </div>
 </div>
 
-<script src="js/keep.js?v=e654af5f57"></script>
-<script src="js/core.js?v=e654af5f57"></script>
-<script src="js/screens.js?v=e654af5f57"></script>
-<script src="js/speech.js?v=e654af5f57"></script>
-<script src="js/editor-brief.js?v=e654af5f57"></script>
-<script src="js/voice.js?v=e654af5f57"></script>
-<script src="js/planner-sync.js?v=e654af5f57"></script>
-<script src="js/meeting-research.js?v=e654af5f57"></script>
-<script src="js/shell.js?v=e654af5f57"></script>
-<script src="js/report.js?v=e654af5f57"></script>
-<script src="js/alarms.js?v=e654af5f57"></script>
-<script src="js/startup.js?v=e654af5f57"></script>
+<script src="js/keep.js?v=2ec7e44cd2"></script>
+<script src="js/core.js?v=2ec7e44cd2"></script>
+<script src="js/screens.js?v=2ec7e44cd2"></script>
+<script src="js/speech.js?v=2ec7e44cd2"></script>
+<script src="js/editor-brief.js?v=2ec7e44cd2"></script>
+<script src="js/listen.js?v=2ec7e44cd2"></script>
+<script src="js/voice.js?v=2ec7e44cd2"></script>
+<script src="js/planner-sync.js?v=2ec7e44cd2"></script>
+<script src="js/meeting-research.js?v=2ec7e44cd2"></script>
+<script src="js/shell.js?v=2ec7e44cd2"></script>
+<script src="js/report.js?v=2ec7e44cd2"></script>
+<script src="js/alarms.js?v=2ec7e44cd2"></script>
+<script src="js/startup.js?v=2ec7e44cd2"></script>
 </body>
 </html>

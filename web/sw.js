@@ -1,7 +1,7 @@
 // VERSION is written by tools/release.js from the content of the files below. Never edit it by hand.
-const VERSION = 'e654af5f57';
+const VERSION = '2ec7e44cd2';
 const CACHE = 'arc-' + VERSION;
-const CODE = ['app.css', 'js/keep.js', 'js/core.js', 'js/screens.js', 'js/speech.js', 'js/editor-brief.js', 'js/voice.js', 'js/planner-sync.js',
+const CODE = ['app.css', 'js/keep.js', 'js/core.js', 'js/screens.js', 'js/speech.js', 'js/editor-brief.js', 'js/listen.js', 'js/voice.js', 'js/planner-sync.js',
   'js/meeting-research.js', 'js/shell.js', 'js/report.js', 'js/alarms.js', 'js/startup.js'].map(f => './' + f + '?v=' + VERSION);
 const PRECACHE = ['./index.html', ...CODE, './manifest.json', './icon.svg', './icon-192.png', './icon-512.png',
   './fonts/inter_regular.woff2', './fonts/inter_medium.woff2', './fonts/inter_semibold.woff2', './fonts/inter_bold.woff2'];
