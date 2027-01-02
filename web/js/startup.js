@@ -261,7 +261,7 @@ document.getElementById('sheetUrlInput').addEventListener('change', e => {
 
 /* ── Auto-update checker ─────────────────────────────────────────────────── */
 (async function checkVersion() {
-  if (isNative()) return;                                // the Android app is updated by installing a new APK
+  if (isNative()) return;                                // the Android app has its own way, below
   try {
     const res = await fetch('version.json?t=' + Date.now());
     const { v } = await res.json();
@@ -501,3 +501,27 @@ try {
 } catch (e) { logErr(e); }
 try { scheduleNotifications(); } catch (e) { logErr(e); }
 try { updateAppBadge(); } catch (e) { logErr(e); }
+
+/* ---- Android app: new versions arrive by themselves (Update.java) ----
+   Looked for at every start and when ARC comes back after an hour. Shown at once if nothing has been touched yet,
+   otherwise as soon as ARC goes to the background, so it never interrupts anything. */
+if (window.ArcUpdate) {
+  const opened = Date.now(); let touched = false, waiting = false, checked = Date.now();
+  const idle = () => !document.querySelector('#vc.open, #sheet.open, #brief.open, #meeting.open, #slides.open, #noteCard.open, #calSheet.open, #searchOverlay.open') && !alarmCurrent && !Dictate.active() && !arcModalBg.classList.contains('open');
+  const show = () => { if (waiting && idle()) { waiting = false; localStorage.setItem('arc.updated', '1'); ArcUpdate.apply(); } };
+  document.addEventListener('pointerdown', () => { touched = true; }, { capture: true, once: true });
+  window.arcUpdateEvent = what => {
+    if (what === 'ready') { waiting = true; if (document.hidden || (!touched && Date.now() - opened < 20000)) show(); }
+    else if (what === 'apk' && localStorage.getItem('arc.apkAsked') !== todayStr()) {
+      localStorage.setItem('arc.apkAsked', todayStr());
+      showUndo('A bigger ARC update is ready. It needs the new APK.', null, 10000);
+    }
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) show();
+    else if (Date.now() - checked > 3600000) { checked = Date.now(); ArcUpdate.check(); }
+  });
+  ArcUpdate.started();
+  if (localStorage.getItem('arc.updated')) { localStorage.removeItem('arc.updated'); showUndo('ARC was updated', null); }
+  ArcUpdate.check();
+}

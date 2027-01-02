@@ -13,6 +13,7 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     private Speech speech;
     private Listen listen;
+    private Update update;
     private WebView printView;                    // kept until the print screen has read it
 
     @Override
@@ -23,6 +24,8 @@ public class MainActivity extends BridgeActivity {
         getBridge().getWebView().addJavascriptInterface(speech, "ArcSpeech");
         listen = new Listen(this, getBridge().getWebView());
         getBridge().getWebView().addJavascriptInterface(listen, "ArcListen");
+        update = new Update(this, getBridge());
+        getBridge().getWebView().addJavascriptInterface(update, "ArcUpdate");
         getBridge().getWebView().addJavascriptInterface(new Printer(), "ArcPrint");
         // The page decides what Back does. It answers "exit" when the app should close.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -40,6 +43,7 @@ public class MainActivity extends BridgeActivity {
     public void onDestroy() {
         if (speech != null) speech.close();
         if (listen != null) listen.close();
+        if (update != null) update.close();
         super.onDestroy();
     }
 

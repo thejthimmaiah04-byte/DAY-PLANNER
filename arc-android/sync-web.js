@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path');
 const src = path.join(__dirname, '..', 'web'), dst = path.join(__dirname, 'www');
 fs.rmSync(dst, { recursive: true, force: true }); fs.mkdirSync(dst, { recursive: true });
-const keep = ['index.html', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'app.css'];
+const keep = ['update.json', 'index.html', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'app.css'];
 keep.forEach(f => fs.copyFileSync(path.join(src, f), path.join(dst, f)));
 fs.cpSync(path.join(src, 'js'), path.join(dst, 'js'), { recursive: true });
 fs.cpSync(path.join(src, 'fonts'), path.join(dst, 'fonts'), { recursive: true });

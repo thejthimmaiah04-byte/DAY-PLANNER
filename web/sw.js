@@ -1,5 +1,5 @@
 // VERSION is written by tools/release.js from the content of the files below. Never edit it by hand.
-const VERSION = '2ec7e44cd2';
+const VERSION = '93645b51ff';
 const CACHE = 'arc-' + VERSION;
 const CODE = ['app.css', 'js/keep.js', 'js/core.js', 'js/screens.js', 'js/speech.js', 'js/editor-brief.js', 'js/listen.js', 'js/voice.js', 'js/planner-sync.js',
   'js/meeting-research.js', 'js/shell.js', 'js/report.js', 'js/alarms.js', 'js/startup.js'].map(f => './' + f + '?v=' + VERSION);

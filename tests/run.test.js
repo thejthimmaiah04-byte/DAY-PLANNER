@@ -213,4 +213,11 @@ test('spoken sentences become tasks, and only clear commands are commands', () =
   assert.equal(P('Call the supplier tomorrow at 4 p.m. with an alarm. Buy groceries today'), '[["Call the supplier","01-03","16:00",1],["Buy groceries","01-02","",0]]');
   assert.equal(P('Call Ravi. Tomorrow at 5. Next task order the glass by Friday remind me to pay rent on Monday'), '[["Call Ravi","01-03","17:00",0],["Order the glass","01-08","",0],["Pay rent","01-04","",0]]');
 });
+test('update.json matches the files that installed apps will download', () => {
+  const u = JSON.parse(read('update.json')), sha = b => require('crypto').createHash('sha256').update(b).digest('hex');
+  assert.match(read('index.html'), new RegExp('v=' + u.v));
+  for (const [f, h] of Object.entries(u.files)) assert.equal(sha(/\.(png|woff2|ttf)$/.test(f) ? fs.readFileSync(path.join(web, f)) : Buffer.from(read(f).replace(/\r\n/g, '\n'))), h, f);
+  for (const m of read('index.html').matchAll(/(?:src|href)="([\w/-]+\.\w+)/g)) assert(m[1] in u.files, m[1]);
+  assert(u.native <= Number(fs.readFileSync(path.join(root, 'arc-android/android/app/build.gradle'), 'utf8').match(/versionCode (\d+)/)[1]));
+});
 test('version stamp is current', () => { require('child_process').execFileSync(process.execPath, [path.join(root, 'tools/release.js'), '--check']); });
